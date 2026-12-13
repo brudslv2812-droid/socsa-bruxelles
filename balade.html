@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<!--
+  Balade à Bruxelles — séminaire d'équipe (10 personnes)
+  ------------------------------------------------------
+  IMPORTANT : cette page DOIT être servie en HTTPS (ou depuis http://localhost)
+  pour que la géolocalisation (navigator.geolocation) fonctionne. Les navigateurs
+  bloquent la localisation sur les pages HTTP ou ouvertes en file://.
+  Aucun serveur applicatif, aucune donnée envoyée : les photos restent sur le téléphone
+  (elles ne sont conservées qu'en mémoire de la page et téléchargeables via « Enregistrer »).
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#1F3A5F" />
+<title>Balade à Bruxelles</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --navy: #1F3A5F; --orange: #C0562B; --green: #2E7D4F;
+    --cream: #FBF6EC; --card: #FFFDF8; --line: #E8DFCC; --text: #1F2A37; --muted: #6B6252;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, "Times New Roman", serif; background: var(--cream); color: var(--text); }
+  header { background: var(--navy); color: #fff; padding: calc(14px + env(safe-area-inset-top)) 16px 14px; position: sticky; top: 0; z-index: 900; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; font-size: 14px; opacity: .85; font-family: system-ui, sans-serif; }
+  main { padding: 12px; max-width: 640px; margin: 0 auto; font-family: system-ui, sans-serif; }
+  #map { height: 52vh; min-height: 300px; border-radius: 16px; border: 2px solid var(--line); }
+  .status { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 15px; }
+  .status.err { border-color: var(--orange); color: #7A2E12; background: #FCEDE6; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 8px 2px; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  h2 { font-family: Georgia, serif; color: var(--navy); font-size: 20px; margin: 20px 4px 10px; }
+  .stop { display: flex; flex-direction: column; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--navy); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .stop.activity { border-left-color: var(--orange); }
+  .stop.done { border-left-color: var(--green); background: #EEF7F0; }
+  .stop-head { display: flex; gap: 12px; align-items: center; cursor: pointer; }
+  .num { flex: 0 0 36px; height: 36px; border-radius: 50%; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .activity .num { background: var(--orange); }
+  .done .num { background: var(--green); }
+  .stop-title { font-weight: 700; font-size: 16px; }
+  .stop-desc { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .btn { display: block; width: 100%; min-height: 50px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; padding: 12px; text-align: center; text-decoration: none; }
+  .btn-primary { background: var(--navy); color: #fff; }
+  .btn-orange { background: var(--orange); color: #fff; }
+  .btn-ghost { background: transparent; color: var(--navy); border: 2px solid var(--navy); }
+  .btn-green { background: var(--green); color: #fff; }
+  #toast { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 2000; background: var(--navy); color: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.3); transform: translateY(-160%); transition: transform .35s ease; max-width: 616px; margin: 0 auto; }
+  #toast.show { transform: translateY(0); }
+  #toast.activity { background: var(--orange); }
+  #toast h3 { margin: 0 0 4px; font-size: 18px; }
+  #toast p { margin: 0 0 12px; font-size: 14px; opacity: .9; }
+  #toast .row { display: flex; gap: 10px; }
+  #toast .row .btn { flex: 1; }
+  #toast .btn-light { background: #fff; color: var(--navy); }
+  #toast .btn-outline { background: transparent; color: #fff; border: 2px solid #fff; }
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .photo { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .photo img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  .photo div { padding: 8px 10px; font-size: 13px; font-weight: 700; }
+  .photo a { display: block; margin: 0 10px 10px; padding: 10px; border-radius: 10px; background: var(--navy); color: #fff; text-align: center; text-decoration: none; font-weight: 700; font-size: 14px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 4px; }
+  .pin { width: 32px; height: 32px; border-radius: 50%; color: #fff; font: 700 14px system-ui, sans-serif; display: flex; align-items: center; justify-content: center; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+  .me { width: 18px; height: 18px; border-radius: 50%; background: #2F80ED; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(47,128,237,.25); }
+  .leaflet-popup-content { font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Balade à Bruxelles</h1>
+  <p id="progress">0 / 10 étapes photographiées</p>
+</header>
+
+<div id="toast" role="alert" aria-live="assertive">
+  <h3 id="toast-title">Vous êtes arrivé(e) !</h3>
+  <p id="toast-text"></p>
+  <div class="row">
+    <button class="btn btn-light" id="toast-photo">Prendre une photo</button>
+    <button class="btn btn-outline" id="toast-later">Plus tard</button>
+  </div>
+</div>
+
+<!-- Champ caché : ouvre l'appareil photo du téléphone -->
+<input type="file" id="camera" accept="image/*" capture="environment" hidden />
+
+<main>
+  <div id="map"></div>
+  <div class="legend">
+    <span><span class="dot" style="background:#1F3A5F"></span>Étape de balade</span>
+    <span><span class="dot" style="background:#C0562B"></span>Activité</span>
+    <span><span class="dot" style="background:#2E7D4F"></span>Photo prise</span>
+  </div>
+  <div class="status" id="gps-status">Recherche de votre position…</div>
+
+  <h2>Les étapes</h2>
+  <div id="list"></div>
+
+  <h2>Mes photos</h2>
+  <div class="gallery" id="gallery"></div>
+  <p class="empty" id="gallery-empty">Aucune photo pour l'instant. Elles restent uniquement sur votre téléphone.</p>
+</main>
+
+<script>
+  var STOPS = [
+    { id: 1, name: "Motel One Bruxelles", desc: "Rue Royale 120 — point de départ de la balade.", lat: 50.85053, lng: 4.36353, type: "walk" },
+    { id: 2, name: "Galeries Royales Saint-Hubert", desc: "Élégantes galeries couvertes de 1847, chocolatiers et cafés.", lat: 50.84795, lng: 4.35477, type: "walk" },
+    { id: 3, name: "Place de la Monnaie", desc: "Le Théâtre royal de la Monnaie, berceau de la révolution belge de 1830.", lat: 50.84956, lng: 4.35322, type: "walk" },
+    { id: 4, name: "Grand-Place", desc: "Cœur de la ville, Hôtel de Ville gothique et maisons des corporations.", lat: 50.84673, lng: 4.35247, type: "walk" },
+    { id: 5, name: "Manneken-Pis", desc: "La célèbre petite statue de bronze, symbole de l'esprit bruxellois.", lat: 50.84499, lng: 4.34998, type: "walk" },
+    { id: 6, name: "Choco-Story Brussels", desc: "Activité : musée et démonstration autour du chocolat belge.", lat: 50.84705, lng: 4.35075, type: "activity" },
+    { id: 7, name: "Belgian Beer World Experience", desc: "Activité : Boulevard Anspach 80, expérience autour de la bière belge.", lat: 50.84822, lng: 4.34990, type: "activity" },
+    { id: 8, name: "Mont des Arts", desc: "Jardins en terrasses et l'une des plus belles vues sur la ville.", lat: 50.84455, lng: 4.35705, type: "walk" },
+    { id: 9, name: "Place Royale", desc: "Place néoclassique avec l'église Saint-Jacques-sur-Coudenberg.", lat: 50.84235, lng: 4.36010, type: "walk" },
+    { id: 10, name: "Grand Sablon", desc: "Arrivée : antiquaires, chocolatiers et église Notre-Dame du Sablon.", lat: 50.84010, lng: 4.35560, type: "walk" }
+  ];
+  var RADIUS_M = 50;
+  var COLORS = { walk: "#1F3A5F", activity: "#C0562B", done: "#2E7D4F" };
+
+  var notified = {};   // lieux déjà notifiés (une seule fois par lieu)
+  var done = {};       // lieux avec photo
+  var photos = [];     // { stopId, name, url }
+  var currentStop = null;
+  var markers = {};
+
+  // ---- Carte ----
+  var map = L.map("map", { zoomControl: true }).setView([50.8460, 4.3550], 15);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; contributeurs OpenStreetMap"
+  }).addTo(map);
+
+  L.polyline(STOPS.map(function (s) { return [s.lat, s.lng]; }), {
+    color: "#1F3A5F", weight: 4, opacity: 0.8, dashArray: "6 10"
+  }).addTo(map);
+
+  function pinIcon(s) {
+    var c = done[s.id] ? COLORS.done : COLORS[s.type];
+    return L.divIcon({ className: "", html: '<div class="pin" style="background:' + c + '">' + s.id + "</div>", iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16] });
+  }
+  STOPS.forEach(function (s) {
+    markers[s.id] = L.marker([s.lat, s.lng], { icon: pinIcon(s) })
+      .addTo(map)
+      .bindPopup("<strong>" + s.id + ". " + s.name + "</strong><br>" + s.desc);
+  });
+  map.fitBounds(L.latLngBounds(STOPS.map(function (s) { return [s.lat, s.lng]; })), { padding: [24, 24] });
+
+  // ---- Liste ----
+  function renderList() {
+    var list = document.getElementById("list");
+    list.innerHTML = "";
+    STOPS.forEach(function (s) {
+      var el = document.createElement("div");
+      el.className = "stop" + (s.type === "activity" ? " activity" : "") + (done[s.id] ? " done" : "");
+      el.innerHTML =
+        '<div class="stop-head"><div class="num">' + s.id + '</div><div><div class="stop-title">' + s.name +
+        (done[s.id] ? " ✓" : "") + '</div><div class="stop-desc">' + s.desc + "</div></div></div>";
+      el.querySelector(".stop-head").onclick = function () {
+        map.setView([s.lat, s.lng], 18);
+        markers[s.id].openPopup();
+        document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      var btn = document.createElement("button");
+      btn.className = "btn " + (done[s.id] ? "btn-green" : "btn-ghost");
+      btn.textContent = done[s.id] ? "Reprendre une photo" : "Je suis arrivé(e)";
+      btn.onclick = function () { arrive(s, true); };
+      el.appendChild(btn);
+      list.appendChild(el);
+    });
+    var n = Object.keys(done).length;
+    document.getElementById("progress").textContent = n + " / " + STOPS.length + " étapes photographiées";
+  }
+
+  // ---- Alerte d'arrivée ----
+  var toast = document.getElementById("toast");
+  function arrive(s, manual) {
+    currentStop = s;
+    if (!manual) notified[s.id] = true;
+    toast.className = s.type === "activity" ? "activity" : "";
+    document.getElementById("toast-title").textContent = (manual ? "" : "Vous êtes arrivé(e) ! ") + s.id + ". " + s.name;
+    document.getElementById("toast-text").textContent = s.desc;
+    requestAnimationFrame(function () { toast.classList.add("show"); });
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function hideToast() { toast.classList.remove("show"); }
+  document.getElementById("toast-later").onclick = hideToast;
+  document.getElementById("toast-photo").onclick = function () {
+    hideToast();
+    document.getElementById("camera").click();
+  };
+
+  // ---- Photos (restent sur le téléphone) ----
+  document.getElementById("camera").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file || !currentStop) return;
+    var url = URL.createObjectURL(file);
+    photos.unshift({ stopId: currentStop.id, name: currentStop.name, url: url });
+    done[currentStop.id] = true;
+    markers[currentStop.id].setIcon(pinIcon(currentStop));
+    e.target.value = "";
+    renderList();
+    renderGallery();
+  });
+  function slug(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase(); }
+  function renderGallery() {
+    var g = document.getElementById("gallery");
+    g.innerHTML = "";
+    document.getElementById("gallery-empty").style.display = photos.length ? "none" : "block";
+    photos.forEach(function (p, i) {
+      var el = document.createElement("div");
+      el.className = "photo";
+      el.innerHTML = '<img alt="" src="' + p.url + '"><div>' + p.stopId + ". " + p.name + '</div><a download="bruxelles-' +
+        p.stopId + "-" + slug(p.name) + "-" + (photos.length - i) + '.jpg" href="' + p.url + '">Enregistrer</a>';
+      g.appendChild(el);
+    });
+  }
+
+  // ---- Géolocalisation continue ----
+  var statusEl = document.getElementById("gps-status");
+  var meMarker = null, accCircle = null;
+  function distance(a, b, c, d) {
+    var R = 6371000, toR = Math.PI / 180;
+    var dLat = (c - a) * toR, dLng = (d - b) * toR;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a * toR) * Math.cos(c * toR) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+  function onPos(pos) {
+    var lat = pos.coords.latitude, lng = pos.coords.longitude, acc = Math.round(pos.coords.accuracy);
+    statusEl.className = "status";
+    statusEl.textContent = "Position suivie (précision ± " + acc + " m)." + (acc > 50 ? " GPS imprécis : utilisez « Je suis arrivé(e) » si besoin." : "");
+    if (!meMarker) {
+      meMarker = L.marker([lat, lng], { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(map).bindPopup("Vous êtes ici");
+      accCircle = L.circle([lat, lng], { radius: acc, color: "#2F80ED", weight: 1, fillOpacity: 0.1 }).addTo(map);
+    } else { meMarker.setLatLng([lat, lng]); accCircle.setLatLng([lat, lng]).setRadius(acc); }
+    for (var i = 0; i < STOPS.length; i++) {
+      var s = STOPS[i];
+      if (!notified[s.id] && distance(lat, lng, s.lat, s.lng) < RADIUS_M) { arrive(s, false); break; }
+    }
+  }
+  function onErr(err) {
+    statusEl.className = "status err";
+    if (err.code === 1) statusEl.textContent = "Localisation refusée. Autorisez-la dans les réglages du navigateur, ou utilisez le bouton « Je suis arrivé(e) » à chaque étape.";
+    else if (err.code === 3) statusEl.textContent = "Le GPS met du temps à répondre. Vous pouvez utiliser « Je suis arrivé(e) ».";
+    else statusEl.textContent = "Position indisponible. Utilisez le bouton « Je suis arrivé(e) » à chaque étape.";
+  }
+  if (!("geolocation" in navigator)) {
+    onErr({ code: 2 });
+  } else if (!window.isSecureContext) {
+    statusEl.className = "status err";
+    statusEl.textContent = "La localisation nécessite une page en HTTPS. Utilisez le bouton « Je suis arrivé(e) » à chaque étape.";
+  } else {
+    navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+
+  renderList();
+  renderGallery();
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6936e6a8a971764',t:'MTc5NzE0ODc4Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6936e6a8a971764',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
